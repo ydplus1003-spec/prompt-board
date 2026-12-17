@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>선생님 프롬프트 공유 보드</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans KR & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons (아이콘용) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- 상단 네비게이션 바 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- 로고 및 제목 -->
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="sparkles" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight" id="pageTitle">수업용 프롬프트 보드</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block" id="pageSubtitle">버튼을 눌러 프롬프트를 복사하고 AI에게 질문해 보세요!</p>
+                </div>
+            </div>
+
+            <!-- 관리자 모드 전환 스위치 -->
+            <div class="flex items-center gap-3">
+                <label for="adminToggle" class="flex items-center cursor-pointer select-none">
+                    <span class="mr-2 text-sm font-medium text-slate-600" id="modeLabel">학생 모드</span>
+                    <div class="relative">
+                        <input type="checkbox" id="adminToggle" class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                    </div>
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- 관리자(선생님) 전용 입력 및 관리 패널 (기본 숨김) -->
+        <section id="adminPanel" class="hidden mb-8 bg-indigo-50 border border-indigo-100 rounded-2xl p-5 sm:p-6 shadow-sm transition-all">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-4 border-b border-indigo-200/60">
+                <div>
+                    <h2 class="text-lg font-bold text-indigo-950 flex items-center gap-2">
+                        <i data-lucide="settings" class="w-5 h-5 text-indigo-600"></i>
+                        선생님 관리 패널
+                    </h2>
+                    <p class="text-sm text-indigo-700/80 mt-0.5">새로운 프롬프트를 추가하거나 기존 내용을 수정·삭제할 수 있습니다.</p>
+                </div>
+                <!-- 데이터 백업/복원 버튼 그룹 -->
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportData()" class="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-lg border border-indigo-200 shadow-sm transition-colors">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        데이터 백업(JSON)
+                    </button>
+                    <label class="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-lg border border-indigo-200 shadow-sm cursor-pointer transition-colors">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        불러오기
+                        <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(event)">
+                    </label>
+                </div>
+            </div>
+
+            <!-- 페이지 제목 설정 (선생님 커스터마이징) -->
+            <div class="mb-6 pb-5 border-b border-indigo-200/60">
+                <h3 class="text-sm font-bold text-indigo-900 mb-3 flex items-center gap-1.5">
+                    <i data-lucide="type" class="w-4 h-4 text-indigo-600"></i>
+                    상단 페이지 제목 설정
+                </h3>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <input type="text" id="inputPageTitle" placeholder="페이지 제목 (예: 5학년 2반 AI 수업 보드)"
+                        class="flex-1 px-4 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    <input type="text" id="inputPageSubtitle" placeholder="안내 문구 (선택)"
+                        class="flex-1 px-4 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    <button type="button" onclick="saveHeaderSettings()"
+                        class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                        제목 적용
+                    </button>
+                </div>
+            </div>
+
+            <!-- 새 프롬프트 입력 폼 -->
+            <form id="promptForm" class="space-y-4">
+                <input type="hidden" id="editId" value="">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="sm:col-span-2">
+                        <label for="inputTitle" class="block text-sm font-semibold text-indigo-900 mb-1">제목 (예: 국어 글쓰기 도우미)</label>
+                        <input type="text" id="inputTitle" required placeholder="학생들이 알아보기 쉬운 제목을 입력하세요"
+                            class="w-full px-4 py-2.5 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    </div>
+                    <div>
+                        <label for="inputTag" class="block text-sm font-semibold text-indigo-900 mb-1">분류 / 과목 태그</label>
+                        <input type="text" id="inputTag" placeholder="예: 국어, 수학, 공통"
+                            class="w-full px-4 py-2.5 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label for="inputContent" class="block text-sm font-semibold text-indigo-900 mb-1">프롬프트 내용</label>
+                    <textarea id="inputContent" rows="4" required placeholder="학생들이 복사해서 사용할 문구를 자세히 입력해 주세요..."
+                        class="w-full px-4 py-3 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm leading-relaxed"></textarea>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button type="button" id="cancelEditBtn" onclick="resetForm()" class="hidden px-4 py-2.5 bg-white hover:bg-slate-100 text-slate-700 text-sm font-semibold rounded-xl border border-slate-200 transition-colors">
+                        취소
+                    </button>
+                    <button type="submit" id="submitBtn" class="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>프롬프트 추가하기</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- 검색 및 필터 바 -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div class="relative flex-grow max-w-md">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="searchInput" oninput="renderPrompts()" placeholder="제목, 내용, 태그로 검색..."
+                    class="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+            </div>
+            <div id="countBadge" class="text-sm font-medium text-slate-500">
+                총 <span class="text-indigo-600 font-bold" id="promptCount">0</span>개의 프롬프트
+            </div>
+        </div>
+
+        <!-- 프롬프트 카드 목록 (한 페이지에 한 줄씩 배치) -->
+        <div id="promptList" class="flex flex-col gap-3">
+            <!-- 자바스크립트로 카드가 여기에 렌더링됩니다 -->
+        </div>
+
+        <!-- 검색 결과 없음 안내 -->
+        <div id="emptyState" class="hidden text-center py-16 bg-white rounded-2xl border border-dashed border-slate-300">
+            <div class="bg-slate-100 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
+                <i data-lucide="inbox" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-base font-semibold text-slate-700">표시할 프롬프트가 없습니다</h3>
+            <p class="text-sm text-slate-500 mt-1">검색어를 변경하거나, 관리자 모드에서 새 프롬프트를 추가해 보세요.</p>
+        </div>
+
+    </main>
+
+    <!-- 하단 푸터 -->
+    <footer class="bg-white border-t border-slate-200 py-5 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 text-center text-xs text-slate-400">
+            본 페이지는 단일 HTML 파일로 제작되어 브라우저에 자동 저장됩니다. 다른 기기로 옮길 때는 <strong>관리자 모드 &gt; 데이터 백업</strong>을 이용해 주세요.
+        </div>
+    </footer>
+
+    <!-- 커스텀 토스트 메시지 (복사 완료, 저장 알림 등) -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-slate-900 text-white px-5 py-3 rounded-full shadow-lg text-sm font-medium transition-all duration-300 opacity-0 translate-y-4 pointer-events-none">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toastMessage">복사되었습니다!</span>
+    </div>
+
+    <script>
+        // 기본 예시 데이터 제거 (빈 배열로 시작)
+        const DEFAULT_PROMPTS = [];
+
+        const STORAGE_KEY = 'teacher_prompt_board_v1';
+        const HEADER_KEY = 'teacher_prompt_header_v1';
+        const DEFAULT_HEADER = {
+            title: '수업용 프롬프트 보드',
+            subtitle: '버튼을 눌러 프롬프트를 복사하고 AI에게 질문해 보세요!'
+        };
+        let headerSettings = { ...DEFAULT_HEADER };
+        let prompts = [];
+        let isAdmin = false;
+
+        // 페이지 로드 시 초기화
+        window.onload = function() {
+            loadHeaderSettings();
+            loadPrompts();
+            renderPrompts();
+            lucide.createIcons();
+
+            // 관리자 모드 토글 이벤트
+            document.getElementById('adminToggle').addEventListener('change', function(e) {
+                isAdmin = e.target.checked;
+                const adminPanel = document.getElementById('adminPanel');
+                const modeLabel = document.getElementById('modeLabel');
+
+                if (isAdmin) {
+                    adminPanel.classList.remove('hidden');
+                    modeLabel.textContent = '관리자 모드';
+                    modeLabel.classList.add('text-indigo-600', 'font-bold');
+                } else {
+                    adminPanel.classList.add('hidden');
+                    modeLabel.textContent = '학생 모드';
+                    modeLabel.classList.remove('text-indigo-600', 'font-bold');
+                    resetForm();
+                }
+                renderPrompts();
+            });
+
+            // 폼 제출 이벤트
+            document.getElementById('promptForm').addEventListener('submit', handleFormSubmit);
+        };
+
+        // localStorage에서 상단 제목 설정 불러오기
+        function loadHeaderSettings() {
+            try {
+                const saved = localStorage.getItem(HEADER_KEY);
+                if (saved) {
+                    headerSettings = { ...DEFAULT_HEADER, ...JSON.parse(saved) };
+                }
+            } catch (e) {
+                headerSettings = { ...DEFAULT_HEADER };
+            }
+            applyHeaderToUI();
+        }
+
+        // 상단 제목 UI 반영 및 입력칸 동기화
+        function applyHeaderToUI() {
+            document.getElementById('pageTitle').textContent = headerSettings.title;
+            document.getElementById('pageSubtitle').textContent = headerSettings.subtitle;
+            document.title = headerSettings.title;
+            
+            const titleInput = document.getElementById('inputPageTitle');
+            const subInput = document.getElementById('inputPageSubtitle');
+            if (titleInput) titleInput.value = headerSettings.title;
+            if (subInput) subInput.value = headerSettings.subtitle;
+        }
+
+        // 상단 제목 저장
+        function saveHeaderSettings() {
+            const newTitle = document.getElementById('inputPageTitle').value.trim() || DEFAULT_HEADER.title;
+            const newSubtitle = document.getElementById('inputPageSubtitle').value.trim();
+            headerSettings = { title: newTitle, subtitle: newSubtitle };
+            try {
+                localStorage.setItem(HEADER_KEY, JSON.stringify(headerSettings));
+                applyHeaderToUI();
+                showToast('상단 페이지 제목이 변경되었습니다.');
+            } catch (e) {
+                showToast('제목 저장에 실패했습니다.', true);
+            }
+        }
+
+        // localStorage에서 데이터 불러오기
+        function loadPrompts() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    prompts = JSON.parse(saved);
+                } else {
+                    prompts = [...DEFAULT_PROMPTS];
+                    savePrompts();
+                }
+            } catch (e) {
+                prompts = [...DEFAULT_PROMPTS];
+            }
+        }
+
+        // localStorage에 데이터 저장하기
+        function savePrompts() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(prompts));
+            } catch (e) {
+                showToast('저장 공간이 부족하거나 차단되어 있습니다.', true);
+            }
+        }
+
+        // 화면에 프롬프트 카드 렌더링
+        function renderPrompts() {
+            const listEl = document.getElementById('promptList');
+            const emptyEl = document.getElementById('emptyState');
+            const countEl = document.getElementById('promptCount');
+            const query = document.getElementById('searchInput').value.trim().toLowerCase();
+
+            // 검색 필터링
+            const filtered = prompts.filter(p => 
+                p.title.toLowerCase().includes(query) ||
+                p.content.toLowerCase().includes(query) ||
+                (p.tag && p.tag.toLowerCase().includes(query))
+            );
+
+            countEl.textContent = filtered.length;
+            listEl.innerHTML = '';
+
+            if (filtered.length === 0) {
+                listEl.classList.add('hidden');
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+
+            listEl.classList.remove('hidden');
+            emptyEl.classList.add('hidden');
+
+            filtered.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl border border-slate-200 p-4 sm:px-5 sm:py-4 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row sm:items-center justify-between gap-4';
+
+                // 태그 뱃지 HTML
+                const tagHtml = item.tag 
+                    ? `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">${escapeHtml(item.tag)}</span>` 
+                    : '';
+
+                // 전체 배열에서의 실제 인덱스 (순서 이동용)
+                const originalIndex = prompts.findIndex(p => p.id === item.id);
+                const isFirst = originalIndex === 0;
+                const isLast = originalIndex === prompts.length - 1;
+
+                // 관리자 전용 순서 변경 및 수정/삭제 버튼 HTML
+                const adminButtonsHtml = isAdmin ? `
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button onclick="movePrompt('${item.id}', -1)" ${isFirst ? 'disabled' : ''} title="위로 이동" 
+                            class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors disabled:opacity-30 disabled:pointer-events-none">
+                            <i data-lucide="arrow-up" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="movePrompt('${item.id}', 1)" ${isLast ? 'disabled' : ''} title="아래로 이동" 
+                            class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors disabled:opacity-30 disabled:pointer-events-none">
+                            <i data-lucide="arrow-down" class="w-4 h-4"></i>
+                        </button>
+                        <div class="w-px h-4 bg-slate-200 mx-0.5"></div>
+                        <button onclick="editPrompt('${item.id}')" title="수정" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">
+                            <i data-lucide="edit-2" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="deletePrompt('${item.id}')" title="삭제" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                ` : '';
+
+                card.innerHTML = `
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+                            ${tagHtml}
+                            <h3 class="text-base font-bold text-slate-900 leading-snug">${escapeHtml(item.title)}</h3>
+                        </div>
+                        <div class="text-sm text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-100 whitespace-pre-wrap leading-relaxed select-all">${escapeHtml(item.content)}</div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 shrink-0 sm:ml-2">
+                        ${adminButtonsHtml}
+                        <button onclick="copyPrompt('${item.id}', this)" 
+                            class="inline-flex items-center justify-center gap-2 flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-sm font-bold rounded-xl shadow-sm transition-all whitespace-nowrap">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                            <span>복사</span>
+                        </button>
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
+
+            lucide.createIcons();
+        }
+
+        // 프롬프트 복사 함수 (iframe 환경 호환성 고려)
+        function copyPrompt(id, btnElement) {
+            const item = prompts.find(p => p.id === id);
+            if (!item) return;
+
+            const textarea = document.createElement('textarea');
+            textarea.value = item.content;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+
+            try {
+                document.execCommand('copy');
+                showToast('프롬프트가 복사되었습니다! 원하는 곳에 붙여넣으세요.');
+                
+                // 버튼 시각적 피드백
+                const originalHtml = btnElement.innerHTML;
+                btnElement.classList.replace('bg-indigo-600', 'bg-emerald-600');
+                btnElement.classList.replace('hover:bg-indigo-700', 'hover:bg-emerald-700');
+                btnElement.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>복사 완료!</span>`;
+                lucide.createIcons();
+
+                setTimeout(() => {
+                    btnElement.classList.replace('bg-emerald-600', 'bg-indigo-600');
+                    btnElement.classList.replace('hover:bg-emerald-700', 'hover:bg-indigo-700');
+                    btnElement.innerHTML = originalHtml;
+                    lucide.createIcons();
+                }, 1500);
+            } catch (err) {
+                showToast('복사에 실패했습니다. 직접 드래그해서 복사해 주세요.', true);
+            } finally {
+                document.body.removeChild(textarea);
+            }
+        }
+
+        // 폼 제출 (추가 및 수정)
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('editId').value;
+            const title = document.getElementById('inputTitle').value.trim();
+            const tag = document.getElementById('inputTag').value.trim();
+            const content = document.getElementById('inputContent').value.trim();
+
+            if (!title || !content) return;
+
+            if (editId) {
+                // 기존 항목 수정
+                const index = prompts.findIndex(p => p.id === editId);
+                if (index !== -1) {
+                    prompts[index] = { ...prompts[index], title, tag, content };
+                    showToast('프롬프트가 수정되었습니다.');
+                }
+            } else {
+                // 새 항목 추가 (순서대로 아래에 추가)
+                prompts.push({
+                    id: 'p_' + Date.now(),
+                    title,
+                    tag,
+                    content
+                });
+                showToast('새 프롬프트가 추가되었습니다.');
+            }
+
+            savePrompts();
+            resetForm();
+            renderPrompts();
+        }
+
+        // 프롬프트 순서 이동 (direction: -1 위로, +1 아래로)
+        function movePrompt(id, direction) {
+            const index = prompts.findIndex(p => p.id === id);
+            if (index === -1) return;
+            const targetIndex = index + direction;
+            if (targetIndex < 0 || targetIndex >= prompts.length) return;
+
+            // 두 항목의 위치 교환
+            const temp = prompts[index];
+            prompts[index] = prompts[targetIndex];
+            prompts[targetIndex] = temp;
+
+            savePrompts();
+            renderPrompts();
+        }
+
+        // 수정 모드 진입
+        function editPrompt(id) {
+            const item = prompts.find(p => p.id === id);
+            if (!item) return;
+
+            document.getElementById('editId').value = item.id;
+            document.getElementById('inputTitle').value = item.title;
+            document.getElementById('inputTag').value = item.tag || '';
+            document.getElementById('inputContent').value = item.content;
+
+            document.getElementById('submitBtn').innerHTML = `<i data-lucide="save" class="w-4 h-4"></i><span>수정 완료</span>`;
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+            lucide.createIcons();
+
+            // 입력 패널로 부드럽게 스크롤
+            document.getElementById('adminPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // 삭제 함수 (커스텀 확인 없이 즉시 삭제 후 토스트)
+        function deletePrompt(id) {
+            prompts = prompts.filter(p => p.id !== id);
+            savePrompts();
+            renderPrompts();
+            showToast('프롬프트가 삭제되었습니다.');
+        }
+
+        // 입력 폼 초기화
+        function resetForm() {
+            document.getElementById('editId').value = '';
+            document.getElementById('promptForm').reset();
+            document.getElementById('submitBtn').innerHTML = `<i data-lucide="plus-circle" class="w-4 h-4"></i><span>프롬프트 추가하기</span>`;
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            lucide.createIcons();
+        }
+
+        // 데이터 JSON 파일로 백업(내보내기)
+        function exportData() {
+            const dataStr = JSON.stringify(prompts, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `프롬프트_백업_${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('백업 파일(JSON)이 다운로드되었습니다.');
+        }
+
+        // 백업 JSON 파일 불러오기
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported)) {
+                        prompts = imported;
+                        savePrompts();
+                        renderPrompts();
+                        showToast('프롬프트 데이터를 성공적으로 불러왔습니다!');
+                    } else {
+                        showToast('올바른 백업 파일 형식이 아닙니다.', true);
+                    }
+                } catch (err) {
+                    showToast('파일을 읽는 중 오류가 발생했습니다.', true);
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = ''; // 같은 파일 재선택 가능하도록 초기화
+        }
+
+        // 토스트 알림 띄우기
+        let toastTimeout;
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const msgEl = document.getElementById('toastMessage');
+            msgEl.textContent = message;
+            
+            toast.classList.remove('bg-slate-900', 'bg-rose-600', 'opacity-0', 'translate-y-4');
+            toast.classList.add(isError ? 'bg-rose-600' : 'bg-slate-900', 'opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 2500);
+        }
+
+        // XSS 방지용 HTML 이스케이프
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
